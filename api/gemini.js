@@ -3,7 +3,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const apiKey = process.env.AQ.Ab8RN6KXxD-_x_vg0-A8MhWrf3EF1HTaSAnhcUgZTYH57VfNVg;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return res.status(500).json({ error: "GEMINI_API_KEY is not configured" });
   }
