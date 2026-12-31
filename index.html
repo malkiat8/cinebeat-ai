@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CineBeat AI — Audio-to-AI-Video Storyboard Studio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter & JetBrains Mono Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        studio: {
+                            bg: '#09090b',
+                            panel: '#111114',
+                            surface: '#18181c',
+                            border: '#27272e',
+                            accent: '#6366f1',
+                            violet: '#8b5cf6',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #09090b;
+            color: #f4f4f5;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #111114; }
+        ::-webkit-scrollbar-thumb { background: #2d2d36; border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3f3f4e; }
+        input[type=range] { -webkit-appearance: none; background: transparent; cursor: pointer; }
+        input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: #27272e; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #818cf8;
+            margin-top: -4.5px;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.7);
+            transition: transform 0.15s ease;
+        }
+        input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.18); }
+        .glass-card {
+            background: rgba(24, 24, 28, 0.72);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        .skeleton-shimmer {
+            background: linear-gradient(90deg, #18181c 25%, #24242d 50%, #18181c 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.6s infinite;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden select-none">
+
+    <input type="file" id="audioFileInput" accept=".mp3,.wav,.m4a,.ogg,audio/*" class="hidden">
+
+    <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300">
+        <div class="glass-card px-4 py-2 rounded-full flex items-center gap-2 text-xs font-medium shadow-2xl border-indigo-500/30">
+            <i id="toastIcon" data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+            <span id="toastText">Ready</span>
+        </div>
+    </div>
+
+    <div id="exportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass-card w-full max-w-md rounded-2xl p-6 flex flex-col gap-4 border border-indigo-500/30 shadow-2xl">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center">
+                    <i data-lucide="film" class="w-5 h-5 text-indigo-400 animate-pulse"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-semibold text-white">Exporting WebM Video</h3>
+                    <p id="exportStatusText" class="text-xs text-zinc-400">Rendering synced frames & audio in real time...</p>
+                </div>
+            </div>
+            <div class="space-y-1.5">
+                <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+                    <div id="exportProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-150" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between text-[11px] font-mono text-zinc-400">
+                    <span id="exportPercent">0%</span>
+                    <span id="exportTimeLabel">0:00 / 0:00</span>
+                </div>
+            </div>
+            <p class="text-[11px] text-zinc-500">Keep this tab open while recording completes. Your .webm file will download automatically.</p>
+            <button id="cancelExportBtn" class="w-full py-2 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition">
+                Cancel Export
+            </button>
+        </div>
+    </div>
+
+    <header class="h-14 shrink-0 bg-studio-panel border-b border-studio-border px-4 flex items-center justify-between z-30">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+                <i data-lucide="clapperboard" class="w-4 h-4 text-white"></i>
+            </div>
+            <div class="flex items-baseline gap-2">
+                <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">CineBeat <span class="text-indigo-400">AI</span></h1>
+                <span class="hidden sm:inline text-[11px] text-zinc-500 font-medium">Audio-to-AI-Video Storyboard Studio</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+            <button id="toggleCaptionsBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition flex items-center gap-1.5" title="Toggle Subtitle Overlay">
+                <i data-lucide="captions" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Captions</span>
+            </button>
+
+            <button id="exportVideoBtn" disabled class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-indigo-500 to-violet-600 text-white hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-lg shadow-indigo-500/20 flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Export Video</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+        <aside class="w-full lg:w-80 xl:w-96 shrink-0 bg-studio-panel border-b lg:border-b-0 lg:border-r border-studio-border flex flex-col overflow-y-auto p-4 gap-4 max-h-[42vh] lg:max-h-full">
+            <section class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                        <i data-lucide="music" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        1. Audio Track
+                    </h2>
+                    <button id="loadDemoBtn" class="text-[11px] font-medium text-indigo-400 hover:text-indigo-300 transition flex items-center gap-1">
+                        <i data-lucide="sparkles" class="w-3 h-3"></i>
+                        Load Demo Track
+                    </button>
+                </div>
+
+                <div id="dropZone" class="rounded-xl border border-dashed border-zinc-700 hover:border-indigo-500/70 bg-studio-surface/60 hover:bg-studio-surface p-3.5 text-center cursor-pointer transition group">
+                    <div class="flex flex-col items-center gap-1.5">
+                        <div class="w-8 h-8 rounded-lg bg-zinc-800 group-hover:bg-indigo-500/20 flex items-center justify-center transition">
+                            <i data-lucide="upload-cloud" class="w-4 h-4 text-zinc-400 group-hover:text-indigo-400 transition"></i>
+                        </div>
+                        <p id="audioFileName" class="text-xs font-medium text-zinc-200 truncate max-w-full">Drop MP3, WAV, M4A, or OGG</p>
+                        <p class="text-[10px] text-zinc-500">Click to browse or use the demo track above</p>
+                    </div>
+                </div>
+
+                <div id="audioStatsCard" class="hidden rounded-xl bg-studio-surface border border-studio-border p-3 space-y-2">
+                    <canvas id="waveformCanvas" class="w-full h-12 rounded-lg bg-zinc-950/70 block"></canvas>
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <div class="rounded-lg bg-zinc-900/70 py-1.5">
+                            <div class="text-[9px] uppercase text-zinc-500">Duration</div>
+                            <div id="statDuration" class="text-xs font-mono font-semibold text-zinc-200">0:00</div>
+                        </div>
+                        <div class="rounded-lg bg-zinc-900/70 py-1.5">
+                            <div class="text-[9px] uppercase text-zinc-500">Est. BPM</div>
+                            <div id="statBpm" class="text-xs font-mono font-semibold text-indigo-400">--</div>
+                        </div>
+                        <div class="rounded-lg bg-zinc-900/70 py-1.5">
+                            <div class="text-[9px] uppercase text-zinc-500">Scenes</div>
+                            <div id="statScenes" class="text-xs font-mono font-semibold text-violet-400">0</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <hr class="border-studio-border">
+
+            <section class="space-y-3">
+                <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                    <i data-lucide="wand-2" class="w-3.5 h-3.5 text-violet-400"></i>
+                    2. Visual Direction
+                </h2>
+
+                <div class="space-y-1">
+                    <label class="text-[11px] text-zinc-400">Visual Style</label>
+                    <select id="styleSelect" class="w-full rounded-lg bg-studio-surface border border-studio-border px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500">
+                        <option value="Indian Devotional / Epic Mythology">Indian Devotional / Epic Mythology</option>
+                        <option value="Cinematic Realism">Cinematic Realism</option>
+                        <option value="Cyberpunk Neon">Cyberpunk Neon</option>
+                        <option value="Anime / Studio Ghibli">Anime / Studio Ghibli</option>
+                        <option value="3D Epic Render">3D Epic Render</option>
+                        <option value="Dark Moody Noir">Dark Moody Noir</option>
+                        <option value="Watercolor Illustration">Watercolor Illustration</option>
+                        <option value="Surreal Dreamscape">Surreal Dreamscape</option>
+                        <option value="Vintage Film">Vintage Film</option>
+                    </select>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-[11px] text-zinc-400">Aspect Ratio</label>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button data-ratio="16:9" class="ratio-btn py-1.5 px-2 rounded-lg text-[11px] font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/50 transition">16:9 Wide</button>
+                        <button data-ratio="9:16" class="ratio-btn py-1.5 px-2 rounded-lg text-[11px] font-medium bg-studio-surface text-zinc-400 border border-studio-border hover:text-zinc-200 transition">9:16 Reel</button>
+                        <button data-ratio="1:1" class="ratio-btn py-1.5 px-2 rounded-lg text-[11px] font-medium bg-studio-surface text-zinc-400 border border-studio-border hover:text-zinc-200 transition">1:1 Sq</button>
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-[11px] text-zinc-400">Mood / Concept (optional)</label>
+                    <textarea id="moodPromptInput" rows="2" placeholder="e.g., Devotional Hindi bhajan about Lord Hanuman flying with the Sanjeevani mountain..." class="w-full rounded-lg bg-studio-surface border border-studio-border px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+                </div>
+
+                <div class="space-y-1.5 pt-2 border-t border-studio-border/70">
+                    <div class="flex items-center justify-between">
+                        <label class="text-[11px] text-zinc-300 font-medium flex items-center gap-1.5">
+                            <i data-lucide="mic" class="w-3 h-3 text-amber-400"></i>
+                            Detected Lyrics / Song Theme
+                        </label>
+                        <span id="detectedLangBadge" class="hidden text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Auto</span>
+                    </div>
+                    <textarea id="detectedLyricsInput" rows="3" placeholder="Upload audio & click Generate to auto-transcribe lyrics, or paste lyrics/theme here." class="w-full rounded-lg bg-studio-surface border border-studio-border px-3 py-2 text-[11px] text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70 resize-none"></textarea>
+                    <div class="flex items-center gap-2">
+                        <button id="analyzeLyricsBtn" class="flex-1 py-1.5 px-2.5 rounded-lg text-[10px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center justify-center gap-1">
+                            <i data-lucide="ear" class="w-3 h-3"></i>
+                            Listen & Detect
+                        </button>
+                        <button id="regenFromLyricsBtn" class="flex-1 py-1.5 px-2.5 rounded-lg text-[10px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition flex items-center justify-center gap-1">
+                            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                            From Lyrics
+                        </button>
+                    </div>
+                </div>
+
+                <button id="generateBtn" class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 text-white hover:opacity-95 active:scale-[0.99] transition shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>Generate Storyboard & Scenes</span>
+                </button>
+                <p id="genStatusText" class="hidden text-[11px] text-center text-indigo-300 animate-pulse">Analyzing audio & crafting prompts...</p>
+            </section>
+
+            <section id="sceneEditorCard" class="hidden mt-auto pt-3 border-t border-studio-border space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                        <i data-lucide="sliders" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        Edit <span id="editorSceneTitle" class="text-white">Scene 1</span>
+                    </h2>
+                    <button id="regenSceneBtn" class="text-[11px] font-medium text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition">
+                        <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                        Regenerate
+                    </button>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-[10px] text-zinc-500">Image Prompt</label>
+                    <textarea id="editorPrompt" rows="2" class="w-full rounded-lg bg-studio-surface border border-studio-border px-2.5 py-1.5 text-[11px] text-zinc-200 focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="space-y-1">
+                        <label class="text-[10px] text-zinc-500">Ken Burns Motion</label>
+                        <select id="editorMotion" class="w-full rounded-lg bg-studio-surface border border-studio-border px-2 py-1.5 text-[11px] text-zinc-200 focus:outline-none focus:border-indigo-500">
+                            <option value="zoomIn">Slow Zoom In</option>
+                            <option value="zoomOut">Slow Zoom Out</option>
+                            <option value="panLeft">Pan Left</option>
+                            <option value="panRight">Pan Right</option>
+                            <option value="drift">Subtle Drift</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] text-zinc-500">Duration (sec)</label>
+                        <input type="number" id="editorDuration" min="2" max="15" step="0.5" class="w-full rounded-lg bg-studio-surface border border-studio-border px-2 py-1.5 text-[11px] font-mono text-zinc-200 focus:outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-[10px] text-zinc-500">Overlay Caption</label>
+                    <input type="text" id="editorCaption" class="w-full rounded-lg bg-studio-surface border border-studio-border px-2.5 py-1.5 text-[11px] text-zinc-200 focus:outline-none focus:border-indigo-500" placeholder="Optional scene subtitle...">
+                </div>
+            </section>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-w-0 min-h-0 bg-studio-bg">
+            <div class="flex-1 flex flex-col items-center justify-center p-3 sm:p-5 min-h-0 relative overflow-hidden">
+                <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(99,102,241,0.08),transparent_65%)] pointer-events-none"></div>
+
+                <div id="previewWrapper" class="relative flex items-center justify-center max-w-full max-h-full rounded-2xl overflow-hidden shadow-2xl border border-zinc-800 bg-black" style="aspect-ratio: 16 / 9; height: 100%; max-height: 58vh;">
+                    <canvas id="videoCanvas" width="1280" height="720" class="w-full h-full object-contain block"></canvas>
+
+                    <div id="previewEmptyState" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-zinc-950/85">
+                        <div class="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center mb-3">
+                            <i data-lucide="film" class="w-6 h-6 text-indigo-400"></i>
+                        </div>
+                        <h3 class="text-sm sm:text-base font-semibold text-white">Your AI Music Video Preview</h3>
+                        <p class="text-xs text-zinc-400 max-w-xs mt-1.5">Upload an audio track or click <span class="text-indigo-400 font-medium">Load Demo Track</span>, then generate your synced storyboard.</p>
+                    </div>
+
+                    <div id="liveSceneBadge" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[10px] font-mono text-white flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                        <span id="liveSceneBadgeText">SCENE 1 / 4</span>
+                    </div>
+                </div>
+
+                <div class="w-full max-w-3xl mt-3 glass-card rounded-xl px-3.5 py-2 flex items-center gap-3">
+                    <button id="playPauseBtn" class="w-8 h-8 shrink-0 rounded-full bg-white text-zinc-950 flex items-center justify-center hover:scale-105 active:scale-95 transition">
+                        <i id="playPauseIcon" data-lucide="play" class="w-4 h-4 fill-current ml-0.5"></i>
+                    </button>
+                    <span id="currentTimeEl" class="text-[11px] font-mono text-zinc-300 w-10 text-right">0:00</span>
+                    <div class="flex-1 flex items-center">
+                        <input type="range" id="scrubBar" min="0" max="100" step="0.05" value="0" class="w-full">
+                    </div>
+                    <span id="totalTimeEl" class="text-[11px] font-mono text-zinc-500 w-10">0:00</span>
+                    <button id="muteBtn" class="text-zinc-400 hover:text-white transition p-1" title="Mute / Unmute">
+                        <i id="muteIcon" data-lucide="volume-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="h-44 shrink-0 bg-studio-panel border-t border-studio-border flex flex-col">
+                <div class="px-4 py-2 border-b border-studio-border flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-indigo-400"></i>
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">Storyboard Timeline</span>
+                        <span id="timelineCountBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">0 scenes</span>
+                    </div>
+                    <span class="text-[10px] text-zinc-500 hidden sm:inline">Click any scene card to edit prompt, Ken Burns motion, or regenerate</span>
+                </div>
+
+                <div id="storyboardStrip" class="flex-1 flex items-center gap-3 px-4 py-3 overflow-x-auto">
+                    <div class="w-full h-full flex items-center justify-center text-xs text-zinc-500 border border-dashed border-zinc-800 rounded-xl">
+                        Storyboard scenes will appear here once you load audio or generate scenes.
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        const state = {
+            audioBuffer: null,
+            audioDuration: 0,
+            estimatedBpm: 0,
+            audioFileName: '',
+            rawAudioFile: null,
+            detectedLyrics: '',
+            detectedLanguage: '',
+            detectedTheme: '',
+            aspectRatio: '16:9',
+            style: 'Indian Devotional / Epic Mythology',
+            captionsEnabled: true,
+            scenes: [],
+            selectedSceneId: null,
+            isPlaying: false,
+            currentTime: 0,
+            isMuted: false,
+            isExporting: false,
+            cancelExportFlag: false
+        };
+
+        const RATIO_DIMS = {
+            '16:9': { w: 1280, h: 720, css: '16 / 9' },
+            '9:16': { w: 720, h: 1280, css: '9 / 16' },
+            '1:1':  { w: 1080, h: 1080, css: '1 / 1' }
+        };
+
+        let audioCtx = null, audioSource = null, audioGain = null, playbackStartTime = 0, playbackOffset = 0, rafId = null;
+
+        const videoCanvas = document.getElementById('videoCanvas');
+        const vctx = videoCanvas.getContext('2d');
+        const previewWrapper = document.getElementById('previewWrapper');
+        const previewEmptyState = document.getElementById('previewEmptyState');
+        const liveSceneBadge = document.getElementById('liveSceneBadge');
+        const liveSceneBadgeText = document.getElementById('liveSceneBadgeText');
+        const audioFileInput = document.getElementById('audioFileInput');
+        const dropZone = document.getElementById('dropZone');
+        const audioFileNameEl = document.getElementById('audioFileName');
+        const audioStatsCard = document.getElementById('audioStatsCard');
+        const waveformCanvas = document.getElementById('waveformCanvas');
+        const statDuration = document.getElementById('statDuration');
+        const statBpm = document.getElementById('statBpm');
+        const statScenes = document.getElementById('statScenes');
+        const styleSelect = document.getElementById('styleSelect');
+        const moodPromptInput = document.getElementById('moodPromptInput');
+        const detectedLyricsInput = document.getElementById('detectedLyricsInput');
+        const detectedLangBadge = document.getElementById('detectedLangBadge');
+        const analyzeLyricsBtn = document.getElementById('analyzeLyricsBtn');
+        const regenFromLyricsBtn = document.getElementById('regenFromLyricsBtn');
+        const generateBtn = document.getElementById('generateBtn');
+        const genStatusText = document.getElementById('genStatusText');
+        const exportVideoBtn = document.getElementById('exportVideoBtn');
+        const storyboardStrip = document.getElementById('storyboardStrip');
+        const timelineCountBadge = document.getElementById('timelineCountBadge');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playPauseIcon = document.getElementById('playPauseIcon');
+        const scrubBar = document.getElementById('scrubBar');
+        const currentTimeEl = document.getElementById('currentTimeEl');
+        const totalTimeEl = document.getElementById('totalTimeEl');
+        const muteBtn = document.getElementById('muteBtn');
+        const muteIcon = document.getElementById('muteIcon');
+        const toggleCaptionsBtn = document.getElementById('toggleCaptionsBtn');
+        const sceneEditorCard = document.getElementById('sceneEditorCard');
+        const editorSceneTitle = document.getElementById('editorSceneTitle');
+        const editorPrompt = document.getElementById('editorPrompt');
+        const editorMotion = document.getElementById('editorMotion');
+        const editorDuration = document.getElementById('editorDuration');
+        const editorCaption = document.getElementById('editorCaption');
+        const regenSceneBtn = document.getElementById('regenSceneBtn');
+
+        let toastTimer;
+        function showToast(msg, icon = 'info') {
+            const container = document.getElementById('toastContainer');
+            document.getElementById('toastText').textContent = msg;
+            document.getElementById('toastIcon').setAttribute('data-lucide', icon);
+            lucide.createIcons();
+            container.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { container.style.opacity = '0'; }, 3200);
+        }
+
+        function formatTime(sec) {
+            if (!isFinite(sec) || sec < 0) return '0:00';
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${m}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function ensureAudioCtx() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AC();
+                audioGain = audioCtx.createGain();
+                audioGain.gain.value = state.isMuted ? 0 : 1;
+                audioGain.connect(audioCtx.destination);
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i <= maxRetries; i++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                    if (res.status === 429 || res.status >= 500) {
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    return res;
+                } catch (err) {
+                    if (i === maxRetries) throw err;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        function createFallbackArtworkCanvas(idx, style, energy) {
+            const c = document.createElement('canvas');
+            c.width = 1280;
+            c.height = 720;
+            const gctx = c.getContext('2d');
+            const palettes = [
+                ['#0f172a', '#312e81', '#7c3aed', '#38bdf8'],
+                ['#180c1f', '#581c87', '#db2777', '#fb923c'],
+                ['#071a1a', '#065f46', '#0d9488', '#818cf8'],
+                ['#141115', '#3f3f46', '#6366f1', '#e4e4e7'],
+                ['#0b1120', '#1e3a8a', '#9333ea', '#22d3ee']
+            ];
+            const pal = palettes[idx % palettes.length];
+            const grad = gctx.createLinearGradient(0, 0, c.width, c.height);
+            grad.addColorStop(0, pal[0]);
+            grad.addColorStop(0.45, pal[1]);
+            grad.addColorStop(0.8, pal[2]);
+            grad.addColorStop(1, pal[0]);
+            gctx.fillStyle = grad;
+            gctx.fillRect(0, 0, c.width, c.height);
+            return c;
+        }
+
+        function analyzeAndSegmentAudio(buffer, fileName) {
+            state.audioBuffer = buffer;
+            state.audioDuration = buffer.duration;
+            state.audioFileName = fileName;
+            state.currentTime = 0;
+            playbackOffset = 0;
+
+            const raw = buffer.getChannelData(0);
+            const bins = 120;
+            const blockSize = Math.floor(raw.length / bins);
+            const energies = [];
+            let maxE = 0.001;
+
+            for (let i = 0; i < bins; i++) {
+                let sum = 0;
+                const start = i * blockSize;
+                for (let j = 0; j < blockSize; j++) {
+                    const s = raw[start + j] || 0;
+                    sum += s * s;
+                }
+                const rms = Math.sqrt(sum / blockSize);
+                energies.push(rms);
+                if (rms > maxE) maxE = rms;
+            }
+
+            let peaks = 0;
+            const threshold = maxE * 0.62;
+            for (let i = 1; i < energies.length - 1; i++) {
+                if (energies[i] > threshold && energies[i] > energies[i - 1] && energies[i] > energies[i + 1]) peaks++;
+            }
+            state.estimatedBpm = Math.max(72, Math.min(165, Math.round((peaks / Math.max(1, buffer.duration)) * 60) || 110));
+
+            const wctx = waveformCanvas.getContext('2d');
+            const w = waveformCanvas.width = waveformCanvas.clientWidth * 2 || 500;
+            const h = waveformCanvas.height = 96;
+            wctx.clearRect(0, 0, w, h);
+            const barW = w / bins;
+            energies.forEach((e, i) => {
+                const bh = Math.max(4, (e / maxE) * (h - 10));
+                const grad = wctx.createLinearGradient(0, (h - bh) / 2, 0, (h + bh) / 2);
+                grad.addColorStop(0, '#818cf8');
+                grad.addColorStop(1, '#c084fc');
+                wctx.fillStyle = grad;
+                wctx.fillRect(i * barW + 1, (h - bh) / 2, Math.max(1.5, barW - 2), bh);
+            });
+
+            const targetSceneLen = buffer.duration <= 30 ? 4.5 : buffer.duration <= 90 ? 5.5 : 6.5;
+            const count = Math.max(4, Math.min(36, Math.round(buffer.duration / targetSceneLen)));
+            const segDur = buffer.duration / count;
+            const motions = ['zoomIn', 'panRight', 'zoomOut', 'panLeft', 'drift'];
+
+            state.scenes = [];
+            for (let i = 0; i < count; i++) {
+                const startBin = Math.floor((i / count) * bins);
+                const endBin = Math.floor(((i + 1) / count) * bins);
+                let avgE = 0;
+                for (let b = startBin; b < endBin; b++) avgE += energies[b] || 0;
+                avgE = (avgE / Math.max(1, endBin - startBin)) / maxE;
+                const energyLabel = avgE > 0.68 ? 'high' : avgE > 0.38 ? 'medium' : 'low';
+
+                state.scenes.push({
+                    id: i + 1,
+                    start: i * segDur,
+                    duration: segDur,
+                    energy: energyLabel,
+                    prompt: `${state.style} scene ${i + 1}, ${energyLabel} energy mood, dramatic lighting`,
+                    caption: `Scene ${i + 1}`,
+                    motion: motions[i % motions.length],
+                    imageUrl: null,
+                    imgObj: createFallbackArtworkCanvas(i, state.style, energyLabel),
+                    loading: false
+                });
+            }
+
+            audioFileNameEl.textContent = fileName;
+            audioStatsCard.classList.remove('hidden');
+            statDuration.textContent = formatTime(buffer.duration);
+            statBpm.textContent = `${state.estimatedBpm}`;
+            statScenes.textContent = `${state.scenes.length}`;
+            totalTimeEl.textContent = formatTime(buffer.duration);
+            scrubBar.max = buffer.duration;
+            scrubBar.value = 0;
+            previewEmptyState.classList.add('hidden');
+            liveSceneBadge.classList.remove('hidden');
+            exportVideoBtn.disabled = false;
+
+            renderStoryboardStrip();
+            selectScene(state.scenes[0].id);
+            renderFrameAtTime(0);
+            showToast(`Analyzed "${fileName}" — ${state.scenes.length} timed scenes ready`, 'check-circle');
+        }
+
+        async function handleAudioFile(file) {
+            if (!file) return;
+            ensureAudioCtx();
+            stopPlayback();
+            state.rawAudioFile = file;
+            detectedLyricsInput.value = '';
+            detectedLangBadge.classList.add('hidden');
+            try {
+                showToast('Decoding audio waveform...', 'loader');
+                const decoded = await audioCtx.decodeAudioData(await file.arrayBuffer());
+                analyzeAndSegmentAudio(decoded, file.name);
+            } catch (err) {
+                console.error(err);
+                showToast('Could not decode audio file. Try MP3 or WAV.', 'alert-triangle');
+            }
+        }
+
+        async function generateDemoTrack() {
+            ensureAudioCtx();
+            stopPlayback();
+            showToast('Synthesizing demo ambient track...', 'sparkles');
+            const duration = 20, sampleRate = 44100;
+            const offline = new OfflineAudioContext(2, sampleRate * duration, sampleRate);
+            const chords = [[110, 164.81, 220, 261.63], [87.31, 130.81, 174.61, 220], [130.81, 196, 261.63, 329.63], [98, 146.83, 196, 246.94]];
+            chords.forEach((chord, idx) => {
+                const tStart = idx * 5;
+                chord.forEach(freq => {
+                    const osc = offline.createOscillator(), g = offline.createGain(), filter = offline.createBiquadFilter();
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(freq, tStart);
+                    filter.type = 'lowpass'; filter.frequency.setValueAtTime(320, tStart); filter.frequency.linearRampToValueAtTime(1100, tStart + 2.5);
+                    g.gain.setValueAtTime(0.05, tStart); g.gain.exponentialRampToValueAtTime(0.001, tStart + 5);
+                    osc.connect(filter); filter.connect(g); g.connect(offline.destination);
+                    osc.start(tStart); osc.stop(tStart + 5.05);
+                });
+            });
+            analyzeAndSegmentAudio(await offline.startRendering(), 'Neon_Horizon_Demo.wav');
+        }
+
+        async function audioBufferToWavBase64(buffer, maxSeconds = 45) {
+            const targetRate = 16000;
+            const duration = Math.min(buffer.duration, maxSeconds);
+            const offline = new OfflineAudioContext(1, Math.ceil(duration * targetRate), targetRate);
+            const src = offline.createBufferSource();
+            src.buffer = buffer;
+            src.connect(offline.destination);
+            src.start(0, 0, duration);
+            const samples = (await offline.startRendering()).getChannelData(0);
+
+            const wavBuffer = new ArrayBuffer(44 + samples.length * 2);
+            const view = new DataView(wavBuffer);
+            const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+            writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); writeStr(8, 'WAVE');
+            writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+            view.setUint32(24, targetRate, true); view.setUint32(28, targetRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+            writeStr(36, 'data'); view.setUint32(40, samples.length * 2, true);
+            let offset = 44;
+            for (let i = 0; i < samples.length; i++, offset += 2) {
+                const s = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+            const bytes = new Uint8Array(wavBuffer);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            return btoa(binary);
+        }
+
+        async function analyzeAudioWithGemini() {
+            const base64Audio = await audioBufferToWavBase64(state.audioBuffer, 45);
+            const sceneListText = state.scenes.map((s, i) => `Scene ${i + 1}: ${s.start.toFixed(1)}s–${(s.start + s.duration).toFixed(1)}s (${s.energy})`).join('\n');
+            const payload = {
+                contents: [{
+                    role: 'user',
+                    parts: [
+                        { text: `Listen to this audio. Transcribe lyrics (Hindi, Sanskrit, Punjabi, English, regional), identify theme/deity/mood, and return JSON storyboard of ${state.scenes.length} scenes in style "${state.style}".\n${sceneListText}` },
+                        { inlineData: { mimeType: 'audio/wav', data: base64Audio } }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            language: { type: 'STRING' },
+                            theme: { type: 'STRING' },
+                            lyricsTranscript: { type: 'STRING' },
+                            scenes: {
+                                type: 'ARRAY',
+                                items: {
+                                    type: 'OBJECT',
+                                    properties: {
+                                        title: { type: 'STRING' },
+                                        lyricLine: { type: 'STRING' },
+                                        imagePrompt: { type: 'STRING' },
+                                        motion: { type: 'STRING' }
+                                    },
+                                    required: ['title', 'lyricLine', 'imagePrompt', 'motion']
+                                }
+                            }
+                        },
+                        required: ['language', 'theme', 'lyricsTranscript', 'scenes']
+                    }
+                }
+            };
+            const res = await fetchWithRetry('/api/gemini', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: 'gemini-2.5-flash', payload })
+            });
+            if (!res.ok) throw new Error('Audio analysis failed: ' + res.status);
+            const data = await res.json();
+            return JSON.parse(data.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+        }
+
+        async function generateStoryboardPrompts() {
+            const lyricsText = detectedLyricsInput.value.trim() || moodPromptInput.value.trim() || 'Epic devotional music video';
+            const payload = {
+                contents: [{
+                    role: 'user',
+                    parts: [{ text: `Create ${state.scenes.length} JSON scenes for style "${state.style}" based on:\n${lyricsText}` }]
+                }],
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'ARRAY',
+                        items: {
+                            type: 'OBJECT',
+                            properties: {
+                                title: { type: 'STRING' },
+                                lyricLine: { type: 'STRING' },
+                                imagePrompt: { type: 'STRING' },
+                                motion: { type: 'STRING' }
+                            },
+                            required: ['title', 'lyricLine', 'imagePrompt', 'motion']
+                        }
+                    }
+                }
+            };
+            const res = await fetchWithRetry('/api/gemini', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model: 'gemini-2.5-flash', payload })
+            });
+            if (!res.ok) throw new Error('Storyboard prompt failed: ' + res.status);
+            const data = await res.json();
+            return JSON.parse(data.candidates?.[0]?.content?.parts?.[0]?.text || '[]');
+        }
+
+        async function generateSceneImage(scene) {
+            scene.loading = true;
+            renderStoryboardStrip();
+            const fullPrompt = `${scene.prompt}. Visual style: ${state.style}. Ultra-detailed, dramatic cinematic lighting, sharp central subject focus, no text, no watermarks.`;
+            try {
+                const payload = {
+                    contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
+                    generationConfig: {
+                        responseModalities: ['IMAGE'],
+                        imageConfig: { aspectRatio: state.aspectRatio || '16:9' }
+                    }
+                };
+                const res = await fetchWithRetry('/api/gemini', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: 'gemini-3.1-flash-image', payload })
+                });
+                if (!res.ok) throw new Error('Image API ' + res.status);
+                const result = await res.json();
+                const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                if (!part?.inlineData?.data) throw new Error('No image data');
+                const imageUrl = `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`;
+                const img = new Image();
+                await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = imageUrl; });
+                scene.imageUrl = imageUrl;
+                scene.imgObj = img;
+            } catch (err) {
+                console.warn(`Scene ${scene.id} fallback:`, err);
+            } finally {
+                scene.loading = false;
+                renderStoryboardStrip();
+                renderFrameAtTime(state.currentTime);
+            }
+        }
+
+        function applyStoryboardItems(items) {
+            const validMotions = ['zoomIn', 'zoomOut', 'panLeft', 'panRight', 'drift'];
+            items.forEach((item, idx) => {
+                if (state.scenes[idx]) {
+                    state.scenes[idx].prompt = item.imagePrompt || state.scenes[idx].prompt;
+                    state.scenes[idx].title = item.title || `Scene ${idx + 1}`;
+                    state.scenes[idx].lyricLine = item.lyricLine || state.scenes[idx].caption;
+                    state.scenes[idx].caption = state.scenes[idx].lyricLine;
+                    if (validMotions.includes(item.motion)) state.scenes[idx].motion = item.motion;
+                }
+            });
+        }
+
+        async function runListenOnlyAnalysis() {
+            if (!state.audioBuffer) return showToast('Upload an audio track first', 'alert-triangle');
+            analyzeLyricsBtn.disabled = true;
+            genStatusText.classList.remove('hidden');
+            genStatusText.textContent = 'Listening to audio & transcribing lyrics...';
+            try {
+                const analysis = await analyzeAudioWithGemini();
+                detectedLyricsInput.value = [analysis.theme ? `Theme: ${analysis.theme}` : '', analysis.lyricsTranscript ? `Lyrics:\n${analysis.lyricsTranscript}` : ''].filter(Boolean).join('\n\n');
+                if (analysis.language) {
+                    detectedLangBadge.textContent = analysis.language;
+                    detectedLangBadge.classList.remove('hidden');
+                }
+                if (Array.isArray(analysis.scenes)) {
+                    applyStoryboardItems(analysis.scenes);
+                    renderStoryboardStrip();
+                    if (state.selectedSceneId) selectScene(state.selectedSceneId);
+                }
+                showToast('Lyrics & theme detected!', 'check-circle');
+            } catch (err) {
+                console.warn(err);
+                showToast('Audio listening failed. Paste lyrics manually.', 'alert-triangle');
+            } finally {
+                genStatusText.classList.add('hidden');
+                analyzeLyricsBtn.disabled = false;
+            }
+        }
+
+        async function runFullGeneration(skipAudioListen = false) {
+            if (!state.audioBuffer) await generateDemoTrack();
+            generateBtn.disabled = true;
+            genStatusText.classList.remove('hidden');
+
+            let applied = false;
+            if (!skipAudioListen && !detectedLyricsInput.value.trim() && state.audioFileName !== 'Neon_Horizon_Demo.wav') {
+                genStatusText.textContent = 'Listening to audio to detect lyrics & theme...';
+                try {
+                    const analysis = await analyzeAudioWithGemini();
+                    detectedLyricsInput.value = [analysis.theme ? `Theme: ${analysis.theme}` : '', analysis.lyricsTranscript ? `Lyrics:\n${analysis.lyricsTranscript}` : ''].filter(Boolean).join('\n\n');
+                    if (analysis.language) {
+                        detectedLangBadge.textContent = analysis.language;
+                        detectedLangBadge.classList.remove('hidden');
+                    }
+                    if (Array.isArray(analysis.scenes) && analysis.scenes.length) {
+                        applyStoryboardItems(analysis.scenes);
+                        applied = true;
+                    }
+                } catch (err) {
+                    console.warn(err);
+                }
+            }
+
+            if (!applied) {
+                genStatusText.textContent = 'Crafting storyboard prompts...';
+                try {
+                    const items = await generateStoryboardPrompts();
+                    if (Array.isArray(items) && items.length) applyStoryboardItems(items);
+                } catch (err) {
+                    console.warn(err);
+                }
+            }
+
+            renderStoryboardStrip();
+            if (state.selectedSceneId) selectScene(state.selectedSceneId);
+
+            for (let i = 0; i < state.scenes.length; i++) {
+                genStatusText.textContent = `Generating AI visual ${i + 1} / ${state.scenes.length}...`;
+                await generateSceneImage(state.scenes[i]);
+            }
+
+            genStatusText.classList.add('hidden');
+            generateBtn.disabled = false;
+            showToast('Storyboard & visuals ready!', 'check-circle');
+        }
+
+        function recalculateSceneStarts() {
+            let t = 0;
+            state.scenes.forEach(s => { s.start = t; t += s.duration; });
+        }
+
+        function drawImageWithKenBurns(img, progress, motion, alpha) {
+            if (!img) return;
+            const cw = videoCanvas.width, ch = videoCanvas.height, iw = img.width || cw, ih = img.height || ch;
+            const baseScale = Math.max(cw / iw, ch / ih);
+            let scale = baseScale * 1.08, tx = 0, ty = 0;
+            const p = Math.max(0, Math.min(1, progress));
+            if (motion === 'zoomIn') scale = baseScale * (1.0 + p * 0.14);
+            else if (motion === 'zoomOut') scale = baseScale * (1.14 - p * 0.14);
+            else if (motion === 'panLeft') { scale = baseScale * 1.12; tx = (0.5 - p) * (cw * 0.08); }
+            else if (motion === 'panRight') { scale = baseScale * 1.12; tx = (p - 0.5) * (cw * 0.08); }
+            else { scale = baseScale * (1.05 + Math.sin(p * Math.PI) * 0.06); tx = Math.sin(p * Math.PI * 2) * (cw * 0.025); ty = Math.cos(p * Math.PI * 2) * (ch * 0.02); }
+            const dw = iw * scale, dh = ih * scale;
+            vctx.save();
+            vctx.globalAlpha = alpha;
+            vctx.drawImage(img, (cw - dw) / 2 + tx, (ch - dh) / 2 + ty, dw, dh);
+            vctx.restore();
+        }
+
+        function drawCaptionOverlay(text, alpha = 1) {
+            if (!state.captionsEnabled || !text) return;
+            const cw = videoCanvas.width, ch = videoCanvas.height, fontSize = Math.max(22, Math.round(cw * 0.028));
+            vctx.save();
+            vctx.globalAlpha = alpha;
+            vctx.font = `600 ${fontSize}px Inter, sans-serif`;
+            vctx.textAlign = 'center';
+            vctx.textBaseline = 'middle';
+            const y = ch - Math.max(56, ch * 0.1);
+            const boxW = vctx.measureText(text).width + 48, boxH = fontSize + 24;
+            vctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+            vctx.beginPath();
+            vctx.roundRect((cw - boxW) / 2, y - boxH / 2, boxW, boxH, 999);
+            vctx.fill();
+            vctx.fillStyle = '#ffffff';
+            vctx.fillText(text, cw / 2, y);
+            vctx.restore();
+        }
+
+        function renderFrameAtTime(t) {
+            vctx.fillStyle = '#050507';
+            vctx.fillRect(0, 0, videoCanvas.width, videoCanvas.height);
+            if (!state.scenes.length) return;
+            let idx = state.scenes.findIndex(s => t >= s.start && t < s.start + s.duration);
+            if (idx === -1) idx = state.scenes.length - 1;
+            const scene = state.scenes[idx];
+            const elapsed = Math.max(0, t - scene.start);
+            const progress = Math.min(1, elapsed / Math.max(0.1, scene.duration));
+            const fadeDur = Math.min(0.65, scene.duration * 0.25);
+            if (idx > 0 && elapsed < fadeDur) {
+                const prev = state.scenes[idx - 1], fadeP = elapsed / fadeDur;
+                drawImageWithKenBurns(prev.imgObj, 1, prev.motion, 1 - fadeP);
+                drawImageWithKenBurns(scene.imgObj, progress, scene.motion, fadeP);
+                drawCaptionOverlay(scene.caption, fadeP);
+            } else {
+                drawImageWithKenBurns(scene.imgObj, progress, scene.motion, 1);
+                drawCaptionOverlay(scene.caption, 1);
+            }
+            liveSceneBadgeText.textContent = `SCENE ${idx + 1} / ${state.scenes.length}`;
+        }
+
+        function stopPlayback() {
+            if (audioSource) { try { audioSource.stop(); } catch (e) {} try { audioSource.disconnect(); } catch (e) {} audioSource = null; }
+            if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+            state.isPlaying = false;
+            updatePlayBtn();
+        }
+
+        function updatePlayBtn() {
+            playPauseIcon.setAttribute('data-lucide', state.isPlaying ? 'pause' : 'play');
+            playPauseIcon.classList.toggle('ml-0.5', !state.isPlaying);
+            lucide.createIcons();
+        }
+
+        function startPlayback() {
+            if (!state.audioBuffer) return generateDemoTrack();
+            ensureAudioCtx();
+            stopPlayback();
+            if (playbackOffset >= state.audioDuration - 0.05) playbackOffset = 0;
+            audioSource = audioCtx.createBufferSource();
+            audioSource.buffer = state.audioBuffer;
+            audioSource.connect(audioGain);
+            audioSource.start(0, playbackOffset);
+            playbackStartTime = audioCtx.currentTime - playbackOffset;
+            state.isPlaying = true;
+            updatePlayBtn();
+            const tick = () => {
+                if (!state.isPlaying) return;
+                const t = audioCtx.currentTime - playbackStartTime;
+                if (t >= state.audioDuration) {
+                    state.currentTime = state.audioDuration; playbackOffset = 0; stopPlayback();
+                    renderFrameAtTime(state.currentTime); scrubBar.value = state.audioDuration; currentTimeEl.textContent = formatTime(state.audioDuration);
+                    return;
+                }
+                state.currentTime = t; scrubBar.value = t; currentTimeEl.textContent = formatTime(t); renderFrameAtTime(t);
+                rafId = requestAnimationFrame(tick);
+            };
+            rafId = requestAnimationFrame(tick);
+        }
+
+        async function exportVideoWebM() {
+            if (!state.audioBuffer || !state.scenes.length) return showToast('Load audio and scenes first', 'alert-triangle');
+            ensureAudioCtx();
+            stopPlayback();
+            const exportModal = document.getElementById('exportModal');
+            const exportProgressBar = document.getElementById('exportProgressBar');
+            const exportPercent = document.getElementById('exportPercent');
+            const exportTimeLabel = document.getElementById('exportTimeLabel');
+            const cancelExportBtn = document.getElementById('cancelExportBtn');
+            exportModal.classList.remove('hidden'); exportModal.classList.add('flex');
+            state.isExporting = true; state.cancelExportFlag = false;
+
+            const canvasStream = videoCanvas.captureStream(30);
+            const destNode = audioCtx.createMediaStreamDestination();
+            const exportSource = audioCtx.createBufferSource();
+            exportSource.buffer = state.audioBuffer;
+            exportSource.connect(destNode);
+            const recorder = new MediaRecorder(new MediaStream([...canvasStream.getVideoTracks(), ...destNode.stream.getAudioTracks()]), {
+                mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm',
+                videoBitsPerSecond: 4500000
+            });
+            const chunks = [];
+            recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+            recorder.onstop = () => {
+                exportModal.classList.add('hidden'); exportModal.classList.remove('flex'); state.isExporting = false;
+                if (!state.cancelExportFlag && chunks.length) {
+                    const url = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `CineBeat_${state.audioFileName.replace(/\.[^/.]+$/, '') || 'video'}.webm`;
+                    a.click();
+                    showToast('Video exported & downloaded!', 'check-circle');
+                }
+            };
+            cancelExportBtn.onclick = () => { state.cancelExportFlag = true; try { exportSource.stop(); } catch (e) {} if (recorder.state !== 'inactive') recorder.stop(); };
+            recorder.start();
+            exportSource.start(0);
+            const startCtxTime = audioCtx.currentTime;
+            const renderLoop = () => {
+                if (!state.isExporting || state.cancelExportFlag) return;
+                const elapsed = audioCtx.currentTime - startCtxTime;
+                exportProgressBar.style.width = `${Math.min(100, (elapsed / state.audioDuration) * 100)}%`;
+                exportPercent.textContent = `${Math.round(Math.min(100, (elapsed / state.audioDuration) * 100))}%`;
+                exportTimeLabel.textContent = `${formatTime(elapsed)} / ${formatTime(state.audioDuration)}`;
+                renderFrameAtTime(Math.min(elapsed, state.audioDuration));
+                if (elapsed >= state.audioDuration) return setTimeout(() => { try { exportSource.stop(); } catch (e) {} if (recorder.state !== 'inactive') recorder.stop(); }, 150);
+                requestAnimationFrame(renderLoop);
+            };
+            requestAnimationFrame(renderLoop);
+        }
+
+        function renderStoryboardStrip() {
+            timelineCountBadge.textContent = `${state.scenes.length} scene${state.scenes.length === 1 ? '' : 's'}`;
+            if (!state.scenes.length) return;
+            storyboardStrip.innerHTML = '';
+            state.scenes.forEach((s, idx) => {
+                const isSelected = s.id === state.selectedSceneId;
+                const card = document.createElement('button');
+                card.className = `shrink-0 w-44 h-full rounded-xl overflow-hidden border text-left flex flex-col transition ${isSelected ? 'border-indigo-500 ring-2 ring-indigo-500/30 bg-studio-surface' : 'border-studio-border hover:border-zinc-600 bg-studio-surface/70'}`;
+                card.onclick = () => {
+                    selectScene(s.id); playbackOffset = s.start; state.currentTime = s.start;
+                    scrubBar.value = s.start; currentTimeEl.textContent = formatTime(s.start); renderFrameAtTime(s.start);
+                };
+                const thumb = s.loading
+                    ? '<div class="w-full h-20 skeleton-shimmer flex items-center justify-center"><span class="text-[10px] text-indigo-300 font-mono">Generating...</span></div>'
+                    : s.imageUrl
+                        ? `<img src="${s.imageUrl}" class="w-full h-20 object-cover block">`
+                        : '<div class="w-full h-20 bg-gradient-to-br from-indigo-950 via-zinc-900 to-violet-950 flex items-center justify-center text-[10px] text-zinc-400">Preview Ready</div>';
+                card.innerHTML = `${thumb}<div class="p-2 flex-1 flex flex-col justify-between min-h-0"><div class="flex items-center justify-between text-[10px] font-mono"><span class="text-white font-semibold truncate">${s.title || `S${idx + 1}`}</span><span class="text-zinc-400 shrink-0 ml-1">${s.duration.toFixed(1)}s</span></div><p class="text-[10px] text-amber-300/90 truncate">${s.lyricLine || s.caption || s.prompt}</p></div>`;
+                storyboardStrip.appendChild(card);
+            });
+        }
+
+        function selectScene(id) {
+            state.selectedSceneId = id;
+            const s = state.scenes.find(x => x.id === id);
+            if (!s) return;
+            sceneEditorCard.classList.remove('hidden');
+            editorSceneTitle.textContent = `Scene ${s.id}`;
+            editorPrompt.value = s.prompt; editorMotion.value = s.motion; editorDuration.value = s.duration.toFixed(1); editorCaption.value = s.caption || '';
+            renderStoryboardStrip();
+        }
+
+        editorPrompt.addEventListener('input', () => { const s = state.scenes.find(x => x.id === state.selectedSceneId); if (s) s.prompt = editorPrompt.value; });
+        editorMotion.addEventListener('change', () => { const s = state.scenes.find(x => x.id === state.selectedSceneId); if (s) { s.motion = editorMotion.value; renderFrameAtTime(state.currentTime); } });
+        editorDuration.addEventListener('change', () => { const s = state.scenes.find(x => x.id === state.selectedSceneId); if (s) { s.duration = Math.max(2, Math.min(15, parseFloat(editorDuration.value) || 5)); recalculateSceneStarts(); renderStoryboardStrip(); } });
+        editorCaption.addEventListener('input', () => { const s = state.scenes.find(x => x.id === state.selectedSceneId); if (s) { s.caption = editorCaption.value; renderStoryboardStrip(); renderFrameAtTime(state.currentTime); } });
+        regenSceneBtn.addEventListener('click', () => { const s = state.scenes.find(x => x.id === state.selectedSceneId); if (s) generateSceneImage(s); });
+
+        dropZone.addEventListener('click', () => audioFileInput.click());
+        audioFileInput.addEventListener('change', e => { if (e.target.files[0]) handleAudioFile(e.target.files[0]); });
+        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-indigo-500'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500'));
+        dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('border-indigo-500'); if (e.dataTransfer.files[0]) handleAudioFile(e.dataTransfer.files[0]); });
+
+        document.getElementById('loadDemoBtn').addEventListener('click', generateDemoTrack);
+        styleSelect.addEventListener('change', () => { state.style = styleSelect.value; });
+        document.querySelectorAll('.ratio-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.ratio-btn').forEach(b => { b.className = 'ratio-btn py-1.5 px-2 rounded-lg text-[11px] font-medium bg-studio-surface text-zinc-400 border border-studio-border hover:text-zinc-200 transition'; });
+                btn.className = 'ratio-btn py-1.5 px-2 rounded-lg text-[11px] font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-500/50 transition';
+                state.aspectRatio = btn.dataset.ratio;
+                const d = RATIO_DIMS[state.aspectRatio];
+                videoCanvas.width = d.w; videoCanvas.height = d.h; previewWrapper.style.aspectRatio = d.css;
+                renderFrameAtTime(state.currentTime);
+            });
+        });
+
+        generateBtn.addEventListener('click', () => runFullGeneration(false));
+        analyzeLyricsBtn.addEventListener('click', runListenOnlyAnalysis);
+        regenFromLyricsBtn.addEventListener('click', () => runFullGeneration(true));
+        exportVideoBtn.addEventListener('click', exportVideoWebM);
+        playPauseBtn.addEventListener('click', () => { if (state.isPlaying) { playbackOffset = state.currentTime; stopPlayback(); } else startPlayback(); });
+        scrubBar.addEventListener('input', () => { const t = parseFloat(scrubBar.value); state.currentTime = t; playbackOffset = t; currentTimeEl.textContent = formatTime(t); renderFrameAtTime(t); if (state.isPlaying) startPlayback(); });
+        muteBtn.addEventListener('click', () => { state.isMuted = !state.isMuted; if (audioGain) audioGain.gain.value = state.isMuted ? 0 : 1; muteIcon.setAttribute('data-lucide', state.isMuted ? 'volume-x' : 'volume-2'); lucide.createIcons(); });
+        toggleCaptionsBtn.addEventListener('click', () => { state.captionsEnabled = !state.captionsEnabled; toggleCaptionsBtn.classList.toggle('opacity-50', !state.captionsEnabled); renderFrameAtTime(state.currentTime); });
+    </script>
+</body>
+</html>
