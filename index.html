@@ -539,7 +539,7 @@
             });
 
             const targetSceneLen = buffer.duration <= 30 ? 4.5 : buffer.duration <= 90 ? 5.5 : 6.5;
-            const count = Math.max(4, Math.min(36, Math.round(buffer.duration / targetSceneLen)));
+            const count = Math.max(4, Math.min(20, Math.round(buffer.duration / targetSceneLen)));
             const segDur = buffer.duration / count;
             const motions = ['zoomIn', 'panRight', 'zoomOut', 'panLeft', 'drift'];
 
@@ -748,17 +748,23 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ model: 'gemini-3.1-flash-image', payload })
                 });
-                if (!res.ok) throw new Error('Image API ' + res.status);
+                if (!res.ok) {
+                    const errBody = await res.text().catch(() => '');
+                    throw new Error(`Image API ${res.status}${errBody ? ': ' + errBody.slice(0, 120) : ''}`);
+                }
                 const result = await res.json();
                 const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
-                if (!part?.inlineData?.data) throw new Error('No image data');
+                if (!part?.inlineData?.data) throw new Error('No image data returned');
                 const imageUrl = `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`;
                 const img = new Image();
                 await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = imageUrl; });
                 scene.imageUrl = imageUrl;
                 scene.imgObj = img;
+                return true;
             } catch (err) {
                 console.warn(`Scene ${scene.id} fallback:`, err);
+                showToast(`Scene ${scene.id} failed: ${err.message}`, 'alert-triangle');
+                return false;
             } finally {
                 scene.loading = false;
                 renderStoryboardStrip();
@@ -843,10 +849,25 @@
             renderStoryboardStrip();
             if (state.selectedSceneId) selectScene(state.selectedSceneId);
 
+            let failedCount = 0;
             for (let i = 0; i < state.scenes.length; i++) {
                 genStatusText.textContent = `Generating AI visual ${i + 1} / ${state.scenes.length}...`;
-                await generateSceneImage(state.scenes[i]);
+                const ok = await generateSceneImage(state.scenes[i]);
+                if (!ok) failedCount++;
+                // Pace requests slightly to avoid Gemini 429 rate limits on longer songs
+                if (i < state.scenes.length - 1) {
+                    await new Promise(r => setTimeout(r, 1200));
+                }
             }
+
+            genStatusText.classList.add('hidden');
+            generateBtn.disabled = false;
+            if (failedCount > 0) {
+                showToast(`Done with ${failedCount} failed scene(s). Click failed card → Regenerate.`, 'alert-triangle');
+            } else {
+                showToast('Storyboard & visuals ready!', 'check-circle');
+            }
+        }
 
             genStatusText.classList.add('hidden');
             generateBtn.disabled = false;
